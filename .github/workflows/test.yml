@@ -1,0 +1,82 @@
+name: CI-CD ASP.NET Docker
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+env:
+  DOCKER_IMAGE_NAME: lucassouzapy/my-api
+  DOCKER_TAG: latest
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Pega o código
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 2. Configura o .NET
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # 3. Restaura dependências
+      - name: Restore dependencies
+        run: dotnet restore src/DiversidadeAPI/DiversidadeAPI.csproj
+
+      # 4. Build
+      - name: Build
+        run: dotnet build src/DiversidadeAPI/DiversidadeAPI.csproj --configuration Release
+
+      # 5. Test
+      - name: Test
+        run: dotnet test src/DiversidadeAPI/DiversidadeAPI.csproj --configuration Release
+
+      # 6. Publica a API
+      - name: Publish
+        run: dotnet publish src/DiversidadeAPI/DiversidadeAPI.csproj -c Release -o ./publish
+
+      # 7. Cria o Dockerfile (se ainda não existir)
+      - name: Create Dockerfile
+        run: |
+          echo "FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base" > Dockerfile
+          echo "WORKDIR /app" >> Dockerfile
+          echo "EXPOSE 80" >> Dockerfile
+          echo "FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build" >> Dockerfile
+          echo "WORKDIR /src" >> Dockerfile
+          echo "COPY . . " >> Dockerfile
+          echo "RUN dotnet publish -c Release -o /app" >> Dockerfile
+          echo "FROM base AS final" >> Dockerfile
+          echo "WORKDIR /app" >> Dockerfile
+          echo "COPY --from=build /app . " >> Dockerfile
+          echo "ENTRYPOINT [\"dotnet\", \"MyApi.dll\"]" >> Dockerfile
+
+  docker:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Checkout
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 2. Login no Docker Hub
+      - name: Login Docker Hub
+        uses: docker/login-action@v2
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      # 3. Build da imagem Docker
+      - name: Build Docker image
+        run: docker build -t $DOCKER_IMAGE_NAME:$DOCKER_TAG .
+
+      # 4. Push da imagem para Docker Hub
+      - name: Push Docker image
+        run: docker push $DOCKER_IMAGE_NAME:$DOCKER_TAG
+

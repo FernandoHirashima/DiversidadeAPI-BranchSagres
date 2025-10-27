@@ -1,0 +1,41 @@
+
+# Define os serviços (containers) que compõem a aplicação
+services:
+  # Serviço da API .NET
+  server:
+    build:
+      context: .
+      target: final
+    ports:
+      -"8080:8080"
+
+    environment:
+      # Adicionada variável para rodar em modo de desenvolvimento e habilitar o Swagger
+      - ASPNETCORE_ENVIRONMENT=Development
+      # String de conexão que lê a senha do arquivo .env
+      - ConnectionStrings__Default=Server=db;Database=DiversidadeDb;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True;
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Serviço do Banco de Dados SQL Server
+  db:
+    image: mcr.microsoft.com/azure-sql-edge
+    restart: always
+    environment:
+      - ACCEPT_EULA=Y
+      # A senha do admin (sa) é lida a partir do arquivo .env
+      - SA_PASSWORD=${DB_PASSWORD}
+    volumes:
+      - db-data:/var/opt/mssql
+    healthcheck:
+      # Checagem de saúde para garantir que o banco de dados está pronto antes da API iniciar
+      test: ["CMD", "/opt/mssql-tools/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "${DB_PASSWORD}", "-Q", "SELECT 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+# Define o volume para persistência de dados do banco
+volumes:
+  db-data:
